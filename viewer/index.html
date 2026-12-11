@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>馆藏研学导览台</title>
+  <link rel="stylesheet" href="/trail.css">
+  <script type="module" src="/main.js"></script>
+</head>
+<body>
+  <header class="banner">
+    <div class="wrap">
+      <p class="collection-name">港城文献展读</p>
+      <h1>馆藏研学导览台</h1>
+      <p id="seat">三站路线 · 合成研学材料</p>
+    </div>
+  </header>
+  <main class="wrap">
+    <div id="announcement" role="status" aria-live="polite"></div>
+    <section id="overview" aria-labelledby="overview-title">
+      <h2 id="overview-title">研学路线</h2>
+      <div id="route"></div>
+    </section>
+    <section id="workspace" hidden aria-label="研学办理区"></section>
+    <section id="portfolio" hidden aria-label="研学完成册"></section>
+  </main>
+</body>
+</html>
