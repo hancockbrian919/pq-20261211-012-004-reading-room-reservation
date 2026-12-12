@@ -5,6 +5,9 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {sessions} from '../local/sessions.js';
 import {server} from '../local/server.js';
+import {manualClock} from '../local/clock.js';
+
+export {manualClock};
 
 export function fixedClock() {
   let minute = 0;
@@ -43,8 +46,8 @@ export async function directory(t) {
   return path;
 }
 
-export async function listening(t, assets) {
-  const store = sessions(':memory:', fixedClock());
+export async function listening(t, assets, clock = fixedClock()) {
+  const store = sessions(':memory:', clock);
   const running = server(store, assets);
   running.listen(0, '127.0.0.1');
   await once(running, 'listening');
@@ -76,5 +79,5 @@ export async function listening(t, assets) {
     }
     return {get, act, cookie};
   }
-  return {origin, seat};
+  return {origin, seat, clock};
 }

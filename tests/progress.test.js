@@ -4,12 +4,20 @@ import {join} from 'node:path';
 import {sessions} from '../local/sessions.js';
 import {reading, trailed} from '../trail/progress.js';
 import {downloadable, outline, section} from '../portfolio/packet.js';
-import {opening, campus, alumni, comparison, completeOpening, direct, directory, fixedClock} from './workbench.js';
+import {opening, campus, alumni, comparison, completeOpening, direct, directory, fixedClock, manualClock} from './workbench.js';
 
 function fixture(t, mode) {
-  const store = sessions(':memory:', fixedClock());
+  const clock = manualClock();
+  const store = sessions(':memory:', clock);
   t.after(() => store.close());
-  return {store, lesson: direct(store, mode)};
+  return {store, clock, lesson: direct(store, mode)};
+}
+
+// 完成第一站后，为 campus/1/3 取得并核验 T1 时段，返回授权所需的时钟推进。
+function verifyCampusOriginal({store, clock, lesson}) {
+  lesson.act('reserve', {slotId: 'CB-033-T1'});
+  clock.advance(2 * 60_000);
+  return lesson.act('checkin', {slotId: 'CB-033-T1'});
 }
 
 test('the opening source anchors the exact edition and paragraph before unlocking comparison', t => {
@@ -74,9 +82,11 @@ test('page marks survive note edits and removals without counting one collection
 });
 
 test('signing fixes notes and sources, while prior snapshots keep unsigned state', t => {
-  const {lesson} = fixture(t, 'onsite');
+  const fixtureBag = fixture(t, 'onsite');
+  const {lesson} = fixtureBag;
   assert.throws(() => lesson.act('issue', {caption: '未完成'}), {code: 'course_incomplete'});
   completeOpening(lesson);
+  verifyCampusOriginal(fixtureBag);
   lesson.cite({...campus, page: 3}, '原件由保管席当面提供。');
   lesson.cite(comparison, '晚间阅览有固定时段。');
   lesson.act('complete', {step: 'campus'});
@@ -93,12 +103,19 @@ test('signing fixes notes and sources, while prior snapshots keep unsigned state
     ['opening', 1], ['campus', 2], ['alumni', 1],
   ]);
   assert.deepEqual(section(booklet, 'campus').sources, ['campus', 'docks']);
+  const originalNote = section(booklet, 'campus').notes.find(note => note.page === 3);
+  assert.equal(originalNote.source, 'paper_original');
+  assert.equal(originalNote.origin.slotId, 'CB-033-T1');
+  assert.match(originalNote.origin.reservationId, /^[a-f0-9-]{36}$/u);
   assert.equal(section(booklet, 'alumni').notes[0].paragraph, 2);
   assert.throws(() => section(booklet, 'unknown'), {code: 'missing'});
   assert.equal(outline(booklet).from, before);
   assert.equal(outline(booklet).mode, '到馆演示席');
-  assert.match(downloadable(booklet), /^到馆研学完成册\nP-001/u);
-  assert.match(downloadable(booklet), /CB-033 · 第1版 第3页 第1段\n讨论记录由保管席当面提供。/u);
+  const bookletText = downloadable(booklet);
+  assert.match(bookletText, /^到馆研学完成册\nP-001/u);
+  assert.match(bookletText, /CB-033 · 第1版 第3页 第1段\n讨论记录由保管席当面提供。/u);
+  assert.match(bookletText, /来源：纸本原件 · 时段 CB-033-T1/u);
+  assert.match(bookletText, /来源：公开材料/u);
   assert.throws(() => lesson.act('issue', {caption: '换标题'}), {code: 'already_issued'});
   assert.equal(lesson.read().portfolio.caption, '到馆研学完成册');
 });
@@ -132,7 +149,7 @@ test('a reopened database retains the original receipt even after another revisi
 });
 
 test('operation keys and review progress are isolated by seat', t => {
-  const {store, lesson: remote} = fixture(t);
+  const {store, clock, lesson: remote} = fixture(t);
   const onsite = direct(store, 'onsite');
   const refs = [{...opening, revision: 0}, {...opening, page: 2, revision: 0}];
   const remoteMark = store.perform(remote.id, 'mark', 'shared-request', refs[0]);
@@ -145,13 +162,25 @@ test('operation keys and review progress are isolated by seat', t => {
   remote.act('complete', {step: 'opening'});
   assert.equal(onsite.read().revision, 1);
   assert.throws(() => reading(onsite.read(), 'campus'), {code: 'needs_prerequisite'});
-  for (const [desk, permissions] of [[remote, false], [onsite, true]]) {
-    if (desk === onsite) completeOpening(onsite);
-    const descriptions = reading(desk.read(), 'campus').volumes[0].leaves;
-    assert.equal(descriptions.find(leaf => leaf.number === 3).available, permissions);
-    if (permissions) desk.act('mark', {...campus, page: 3});
-    else assert.throws(() => desk.act('mark', {...campus, page: 3}), {code: 'not_available'});
+
+  completeOpening(onsite);
+  for (const desk of [remote, onsite]) {
+    const view = reading(desk.read(), 'campus');
+    assert.equal(view.volumes[0].leaves.find(leaf => leaf.number === 3).available, false);
+    assert.throws(() => desk.act('mark', {...campus, page: 3}), {code: 'not_available'});
   }
+
+  verifyCampusOriginal({store, clock, lesson: onsite});
+  const grant = store.slots.grantForSeat(onsite.id, clock.now());
+  assert.equal(grant.slotId, 'CB-033-T1');
+  assert.equal(reading(onsite.read(), 'campus', {grant}).volumes[0].leaves.at(-1).available, true);
+  onsite.act('mark', {...campus, page: 3});
+  assert.ok(onsite.read().progress.campus.seen['campus/1/3']);
+
+  // 同一时段的核验资格不跨席：校外席既不能抢约，也不能登记原件。
+  assert.throws(() => remote.act('reserve', {slotId: 'CB-033-T1'}), {code: 'slot_taken'});
+  assert.throws(() => remote.act('mark', {...campus, page: 3}), {code: 'not_available'});
+  assert.equal(remote.read().progress.campus.seen['campus/1/3'], undefined);
 });
 
 test('a rejected operation leaves no receipt or partial read, note, or completion state', t => {

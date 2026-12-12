@@ -39,11 +39,38 @@ button:disabled { color: #576057; background: #e9ebdf; border-color: var(--line)
 #announcement[data-kind="error"], .error { color: #922211; }
 .actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-top: .65rem; }
 .stops { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; list-style: none; padding: 0; }
-.card, .reading, .packet, .editor {
+.card, .reading, .packet, .editor, .slot-desk {
   background: var(--paper);
   border: 1px solid var(--line);
   border-radius: .5rem;
   padding: .95rem;
+}
+.slot-desk { margin-block: .25rem .9rem; }
+.slot-policy { color: var(--muted); font-size: .9rem; margin-top: .4rem; }
+.slot-access {
+  margin-top: .7rem; padding: .65rem .8rem; border-radius: .4rem;
+  background: #eef3e8; border: 1px solid #cdd8c2; font-size: .92rem;
+}
+.slot-access[data-state="held"] { background: #fbf3df; border-color: #e0c987; }
+.slot-access[data-state="verified"] { background: #e7f2ea; border-color: #b9d3bf; }
+.slot-access[data-state="closed"] { background: #f1f0ea; border-color: var(--line); }
+.slot-list { list-style: none; padding: 0; margin-top: .7rem; display: grid; gap: .55rem; }
+.slot-row { border: 1px solid var(--line); border-radius: .45rem; padding: .65rem .8rem; background: #fffef9; }
+.slot-row[data-slot-state="released"] { border-color: #d9b98a; background: #fdf7ec; }
+.slot-row[data-slot-state="verified-mine"] { border-color: #9cbfa4; background: #f2f8f3; }
+.slot-time { font-weight: 650; font-size: .92rem; }
+.slot-status { color: var(--muted); font-size: .88rem; margin-top: .15rem; }
+.slot-badge {
+  display: inline-block; font-size: .82rem; color: var(--ink);
+  border: 1px solid var(--line); border-radius: 999px; padding: .2rem .7rem; background: #f1f0e6;
+  min-height: 0;
+}
+.origin {
+  display: inline-block; margin-top: .35rem; font-size: .82rem; color: #4a5a4e;
+  background: #eef1e6; border: 1px solid var(--line); border-radius: 999px; padding: .12rem .65rem;
+}
+li[data-note-source="paper_original"] .origin, .origin[data-origin="paper_original"] {
+  color: #6b3d12; background: #f7e8d2; border-color: #ddb987;
 }
 .card p, .volume p, .citation { color: var(--muted); font-size: .91rem; }
 .workspace-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: .9rem; }

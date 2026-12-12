@@ -19,7 +19,7 @@ test('Rollup produces equivalent entry pages with resource boundaries at four us
   assert.equal(main.imports.length, 0);
   assert.ok(main.bytes < manifest.single[0].bytes * .7);
   assert.ok(main.gzipBytes < manifest.single[0].gzipBytes);
-  for (const feature of ['reader', 'editor', 'packet-view', 'history']) {
+  for (const feature of ['reader', 'editor', 'packet-view', 'history', 'slots']) {
     const module = 'viewer/' + feature + '.js';
     assert.ok(manifest.single[0].modules.includes(module));
     assert.equal(main.modules.includes(module), false);

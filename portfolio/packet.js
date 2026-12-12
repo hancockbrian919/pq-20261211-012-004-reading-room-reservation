@@ -1,6 +1,7 @@
 import {activeStop} from '../trail/progress.js';
 import {order, modes, stops} from '../trail/course.js';
 import {requireThat, text} from '../trail/requirements.js';
+import {originLabel} from '../collection/slots.js';
 
 export function build(state, input, at) {
   requireThat(!activeStop(state), 'course_incomplete', '请完成全部研学点再生成完成册', 409);
@@ -39,7 +40,8 @@ export function downloadable(data) {
     lines.push('', unit.title, '完成时间 ' + unit.finishedAt);
     for (const entry of unit.notes) {
       lines.push(entry.accession + ' · 第' + entry.version + '版 第' + entry.page +
-        '页 第' + entry.paragraph + '段', entry.quote, '笔记 · ' + entry.explanation);
+        '页 第' + entry.paragraph + '段', entry.quote,
+        '来源：' + originLabel(entry), '笔记 · ' + entry.explanation);
     }
   }
   return lines.join('\n') + '\n';

@@ -1,4 +1,4 @@
-import {button, citation, element} from './dom.js';
+import {button, citation, element, originLine} from './dom.js';
 import {query} from './client.js';
 
 const labels = {same: '', removed: '当前版已移除', edited: '当前版已编辑'};
@@ -7,9 +7,10 @@ function stationNotes(data) {
   if (!data.opened) return element('p', {}, '这一版尚未开放该站。');
   if (!data.notes.length) return element('p', {}, '这一版没有引文。');
   return element('ul', {class: 'notes'}, ...data.notes.map(note =>
-    element('li', {},
+    element('li', {'data-note-source': note.source ?? 'public'},
       element('p', {class: 'citation'}, citation(note)),
       element('blockquote', {}, note.quote),
+      originLine(note),
       element('p', {}, note.explanation),
       element('p', {class: 'citation'}, labels[note.change]))));
 }

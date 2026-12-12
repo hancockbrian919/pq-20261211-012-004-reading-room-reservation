@@ -3,6 +3,8 @@ import {DatabaseSync} from 'node:sqlite';
 import {build} from '../portfolio/packet.js';
 import {enrollment, takeAction} from '../trail/progress.js';
 import {integer, requireThat} from '../trail/requirements.js';
+import {SlotDesk} from './slot-desk.js';
+import {buildSchedule} from '../collection/slots.js';
 
 function stable(value) {
   if (!value || typeof value !== 'object') return value;
@@ -10,7 +12,7 @@ function stable(value) {
   return Object.fromEntries(Object.keys(value).sort().map(key => [key, stable(value[key])]));
 }
 
-export function sessions(path, clock = () => new Date()) {
+export function sessions(path, clock = () => new Date(), options = {}) {
   const db = new DatabaseSync(path);
   db.exec(`
     PRAGMA busy_timeout=3000;
@@ -22,6 +24,8 @@ export function sessions(path, clock = () => new Date()) {
       id TEXT NOT NULL, op TEXT NOT NULL, exact TEXT NOT NULL, output TEXT NOT NULL, PRIMARY KEY(id,op)
     );
   `);
+  const plan = options.slots ?? buildSchedule(clock().getTime());
+  const slots = new SlotDesk(db, plan);
   const add = db.prepare('INSERT INTO lessons VALUES (?,?,?)');
   const latest = db.prepare('SELECT payload FROM lessons WHERE id=? ORDER BY revision DESC LIMIT 1');
   const selected = db.prepare('SELECT payload FROM lessons WHERE id=? AND revision=?');
@@ -59,7 +63,16 @@ export function sessions(path, clock = () => new Date()) {
       requireThat(current.revision === revision, 'stale_revision', '研学进度已更新，请复查当前路线', 409,
         {revision: current.revision});
       const at = clock().toISOString();
-      const result = action === 'issue' ? build(current, input, at) : takeAction(current, action, input, at);
+      const nowMs = Date.parse(at);
+      const authority = {
+        mode: current.mode,
+        seatId: id,
+        now: at,
+        grant: slots.grantForSeat(id, nowMs),
+        slots,
+      };
+      const result = action === 'issue' ? build(current, input, at)
+        : takeAction(current, action, input, at, authority);
       const output = {revision: ++current.revision, at, ...result};
       add.run(id, current.revision, JSON.stringify(current));
       save.run(id, op, exact, JSON.stringify(output));
@@ -71,5 +84,5 @@ export function sessions(path, clock = () => new Date()) {
     }
   }
 
-  return {open, read, perform, close: () => db.close()};
+  return {open, read, perform, close: () => db.close(), clock, slots, plan};
 }

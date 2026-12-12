@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile, writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
-import {opening, campus, comparison, alumni, directory, listening} from './workbench.js';
+import {opening, campus, comparison, alumni, directory, listening, manualClock} from './workbench.js';
 
 test('public shell and route bootstrap include only data needed to choose a seat', async t => {
   const assets = await directory(t);
@@ -30,11 +30,42 @@ test('public shell and route bootstrap include only data needed to choose a seat
   }
 });
 
-test('protected facsimile revalidates for the current seat before returning a body or ETag match', async t => {
-  const {seat} = await listening(t, 'unused');
+test('protected facsimile requires a verified slot and revalidates for the current seat', async t => {
+  const {seat, clock} = await listening(t, 'unused', manualClock());
   const remote = await seat('remote');
   const onsite = await seat('onsite');
   const path = '/api/leaf/campus/1/3.png';
+  for (const desk of [remote, onsite]) {
+    const denied = await desk.get(path);
+    assert.equal(denied.status, 403);
+    assert.equal(denied.headers.get('etag'), null);
+    assert.equal((await denied.json()).error, 'not_available');
+    const transcript = await desk.get('/api/leaf/campus/1/3');
+    assert.equal(transcript.status, 403);
+  }
+  const catalogue = await remote.get('/api/catalog/campus/1').then(r => r.json());
+  assert.equal(catalogue.leaves[2].available, false);
+  assert.equal(catalogue.leaves[2].restrictedOriginal, true);
+  assert.equal(Object.hasOwn(catalogue.leaves[2], 'paragraphs'), false);
+
+  const board = await onsite.get('/api/slots').then(r => r.json());
+  assert.equal(board.slots.length, 4);
+  assert.equal(board.access, null);
+  assert.equal(board.slots[0].id, 'CB-033-T1');
+  const reserved = await onsite.act('reserve', {slotId: 'CB-033-T1'});
+  assert.equal(reserved.status, 201);
+  assert.equal(reserved.body.status, 'held');
+  const heldBoard = await onsite.get('/api/slots').then(r => r.json());
+  assert.equal(heldBoard.access.status, 'held');
+  assert.equal(heldBoard.access.granted, false);
+  assert.equal((await onsite.get(path)).status, 403);
+
+  clock.advance(2 * 60_000);
+  const checked = await onsite.act('checkin', {slotId: 'CB-033-T1'});
+  assert.equal(checked.status, 201);
+  assert.equal(checked.body.status, 'verified');
+  assert.equal(checked.body.repeated, false);
+
   const original = await onsite.get(path);
   assert.equal(original.status, 200);
   assert.equal(original.headers.get('content-type'), 'image/png');
@@ -52,13 +83,14 @@ test('protected facsimile revalidates for the current seat before returning a bo
   assert.equal(denied.status, 403);
   assert.equal(denied.headers.get('etag'), null);
   assert.equal((await denied.json()).error, 'not_available');
-  const transcript = await remote.get('/api/leaf/campus/1/3');
-  assert.equal(transcript.status, 403);
-  const allowed = await onsite.get('/api/leaf/campus/1/3').then(r => r.json());
-  assert.match(allowed.paragraphs[0], /当面提供/u);
-  const catalogue = await remote.get('/api/catalog/campus/1').then(r => r.json());
-  assert.equal(catalogue.leaves[2].available, false);
-  assert.equal(Object.hasOwn(catalogue.leaves[2], 'paragraphs'), false);
+  const transcript = await onsite.get('/api/leaf/campus/1/3').then(r => r.json());
+  assert.match(transcript.paragraphs[0], /当面提供/u);
+  const catalogueAfter = await onsite.get('/api/catalog/campus/1').then(r => r.json());
+  assert.equal(catalogueAfter.leaves[2].available, true);
+  assert.equal((await remote.get('/api/leaf/campus/1/3')).status, 403);
+  const contested = await remote.act('reserve', {slotId: 'CB-033-T1'});
+  assert.equal(contested.status, 409);
+  assert.equal(contested.body.error, 'slot_taken');
 });
 
 test('edition-specific lookups preserve different text and media', async t => {
@@ -209,18 +241,21 @@ test('parallel submissions from one revision leave a single winner, and the losi
 });
 
 test('past work remains readable with the same initial authorization after going to a later station', async t => {
-  const {seat} = await listening(t, 'unused');
+  const {seat, clock} = await listening(t, 'unused', manualClock());
   const desk = await seat('onsite');
   const before = await desk.get('/api/step/campus?revision=0');
   assert.equal(before.status, 409);
   await desk.act('mark', opening);
   await desk.act('note', {...opening, explanation: '公共阅览室筹办时先设置门厅', paragraph: 1});
   await desk.act('complete', {step: 'opening'});
+  await desk.act('reserve', {slotId: 'CB-033-T1'});
+  clock.advance(2 * 60_000);
+  await desk.act('checkin', {slotId: 'CB-033-T1'});
   const now = await desk.get('/api/step/campus').then(r => r.json());
   assert.equal(now.volumes[0].leaves.at(-1).available, true);
   const archived = await desk.get('/api/history/campus?revision=0').then(r => r.json());
   assert.equal(archived.opened, false);
-  assert.equal(archived.latest, 3);
+  assert.equal(archived.latest, 5);
   assert.deepEqual(archived.notes, []);
   const oldLeaf = await desk.get('/api/leaf/campus/1/3.png?revision=0');
   assert.equal(oldLeaf.status, 200);

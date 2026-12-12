@@ -29,12 +29,13 @@ export function trailed(state) {
   });
 }
 
-export function reading(state, id) {
+export function reading(state, id, authority = null) {
   const activity = own(stops, id, '研学点');
   const progress = state.progress[id];
   requireThat(progress.done || id === activeStop(state), 'needs_prerequisite', '请先完成前一站', 409);
+  const grant = authority?.grant ?? null;
   const volumes = activity.sources.map(ref => {
-    const source = catalogPage(ref.book, ref.version, state.mode);
+    const source = catalogPage(ref.book, ref.version, grant);
     return {...source, leaves: source.leaves.filter(leaf => ref.pages.includes(leaf.number))};
   });
   const totals = evidence(progress);
@@ -53,8 +54,16 @@ function complete(state, activity, _, at) {
 
 const transitions = {mark, note: record, remove, complete};
 
-export function takeAction(state, operation, input, at) {
+const slotTransitions = {
+  reserve: (authority, input, at) => authority.slots.reserve(authority.seatId, input, at),
+  checkin: (authority, input, at) => authority.slots.checkIn(authority.seatId, input, at),
+};
+
+export function takeAction(state, operation, input, at, authority = null) {
+  if (authority && Object.hasOwn(slotTransitions, operation)) {
+    return slotTransitions[operation](authority, input, at);
+  }
   const activity = own(stops, input.step, '研学点');
   requireThat(activity.id === activeStop(state), 'inactive_step', '当前只可办理正在研学的一站', 409);
-  return own(transitions, operation, '研学操作')(state, activity, input, at);
+  return own(transitions, operation, '研学操作')(state, activity, input, at, authority);
 }

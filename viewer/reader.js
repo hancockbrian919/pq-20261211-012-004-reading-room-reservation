@@ -41,15 +41,26 @@ export function reader(host, initial, actions) {
   const editorHost = element('div');
   const existing = element('div');
   const end = element('div', {class: 'actions'});
+  const slotHost = element('div');
   content.append(page, toolbar, editorHost, existing);
+  const deskHosts = initial.id === 'campus' ? [slotHost] : [];
   host.replaceChildren(element('h2', {}, initial.title), element('p', {}, initial.instructions),
-    element('div', {class: 'workspace-grid'}, index, content), end);
+    ...deskHosts, element('div', {class: 'workspace-grid'}, index, content), end);
 
   let step = initial;
   let controller;
   let current = null;
   let documentPage = null;
   let editorKey = 0;
+  let slotDesk = null;
+
+  if (initial.id === 'campus') {
+    actions.guard(async () => {
+      const {mountSlotDesk} = await import('./slots.js');
+      if (actions.signal.aborted) return;
+      slotDesk = await mountSlotDesk(slotHost, actions);
+    }, actions.signal);
+  }
 
   function closeEditor() {
     editorKey++;
@@ -74,7 +85,8 @@ export function reader(host, initial, actions) {
         element('ul', {class: 'leaves'}, ...volume.leaves.map(leaf => {
           const ref = selectedReference(volume, leaf);
           const path = leafPath(ref);
-          const label = leaf.number + ' · ' + leaf.title + (leaf.available ? '' : '（仅到馆）');
+          const label = leaf.number + ' · ' + leaf.title
+            + (leaf.available ? '' : leaf.restrictedOriginal ? '（需时段预约并到场核验）' : '（当前席不可用）');
           return element('li', {}, button(label, () => open(ref), {
             disabled: !leaf.available, class: 'secondary',
             'aria-pressed': String(current !== null && path === leafPath(current)),
@@ -129,6 +141,8 @@ export function reader(host, initial, actions) {
   redraw();
   return revised => {
     step = revised;
+    updateMenus();
     redraw();
+    slotDesk?.refresh?.();
   };
 }

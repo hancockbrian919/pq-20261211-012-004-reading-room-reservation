@@ -1,3 +1,5 @@
+import {originLabel} from '../collection/slots.js';
+
 export function element(tag, attributes = {}, ...children) {
   const node = document.createElement(tag);
   for (const [name, value] of Object.entries(attributes)) {
@@ -23,12 +25,21 @@ export function citation(note) {
   return note.accession + ' · 第' + note.version + '版 · ' + note.page + '页 ' + note.paragraph + '段';
 }
 
+export function originLine(note) {
+  const source = note.source ?? 'public';
+  return element('p', {class: 'origin', 'data-origin': source},
+    '证据来源：' + originLabel(note));
+}
+
 export function renderedNotes(notes, actions) {
   const list = element('ul', {class: 'notes'});
   for (const note of notes) {
-    const item = element('li', {},
+    const item = element('li', {
+      'data-note-source': note.source ?? 'public',
+    },
       element('p', {class: 'citation'}, citation(note)),
       element('blockquote', {}, note.quote),
+      originLine(note),
       element('p', {}, note.explanation));
     if (actions) item.append(actions(note));
     list.append(item);

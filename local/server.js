@@ -97,7 +97,8 @@ export function server(store, assets) {
             ? historicalStation(selected, current, history[1])
             : historicalSummary(selected, current));
         }
-        return browse(request, response, url, id ? store.read(id, version) : null, send, json);
+        return browse(request, response, url, id ? store.read(id, version) : null,
+          {store, id}, send, json);
       }
       await staticFile(request, response, url, assets);
     } catch (error) {
